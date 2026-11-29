@@ -27,6 +27,14 @@ test("deals 17 cards each plus three bottom cards and opens bidding", () => {
   assert.equal(game.players[0].isHuman, true);
 });
 
+test("each game carries its own table id, since every game starts at hand 1", () => {
+  const first = new DouDizhuGame({ gameMode: "human" }).publicState();
+  const second = new DouDizhuGame({ gameMode: "human" }).publicState();
+  assert.equal(first.handNumber, second.handNumber);
+  assert.ok(first.tableId && second.tableId);
+  assert.notEqual(first.tableId, second.tableId);
+});
+
 test("recognizes every legal combo type", () => {
   const cases = [
     [["3C"], "single"],

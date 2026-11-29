@@ -52,6 +52,8 @@ let requestsInFlight = 0;
 let lastPayload = null;
 const seen = { hand: null, trickKey: null, bombs: 0, revealed: false, resultKey: null, recordKey: null };
 const seatViews = [null, null, null];
+// Every new game starts again at hand 1, so a hand is only identified together with its table.
+const handId = () => `${state.tableId}:${state.handNumber}`;
 
 /* ---------- Cards ---------- */
 
@@ -289,7 +291,7 @@ function renderBottomCards() {
   const signature = `${state.handNumber}:${revealed ? state.bottomCards.join(",") : "hidden"}`;
   if (dom.bottomCards.dataset.signature === signature) return;
   dom.bottomCards.dataset.signature = signature;
-  const flip = revealed && !seen.revealed && seen.hand === state.handNumber;
+  const flip = revealed && !seen.revealed && seen.hand === handId();
   dom.bottomCards.replaceChildren(...[0, 1, 2].map((index) => {
     const card = cardFace(revealed ? state.bottomCards[index] : "BACK", { size: "sm" });
     card.style.setProperty("--i", index);
@@ -474,7 +476,7 @@ function renderHand() {
   $("hand-cap").hidden = !me.isLandlord;
   dom.handDock.dataset.active = String(state.currentActorSeat === me.seat && state.phase !== "complete");
   dom.handMug.querySelector("b").textContent = String(me.cardCount);
-  const dealing = seen.hand !== state.handNumber;
+  const dealing = seen.hand !== handId();
   const signature = `${state.handNumber}:${me.hand.join(",")}`;
   if (dom.hand.dataset.signature !== signature) {
     dom.hand.dataset.signature = signature;
@@ -572,7 +574,7 @@ function renderNotice() {
   dom.notice.append(el("span", "notice-headline", headline), el("strong", null, sub), el("p", null, breakdown));
   if (result.spring !== "none") dom.notice.append(el("span", "spring-stamp", result.spring === "spring" ? "春天" : "反春"));
   dom.notice.append(buttons, reviewPanel());
-  const resultKey = `${state.handNumber}:${result.winner}:${result.score}`;
+  const resultKey = `${handId()}:${result.winner}:${result.score}`;
   if (seen.resultKey !== null && seen.resultKey !== resultKey) {
     sfx.play(iWon || !me || state.gameMode === "arena" ? "win" : "error");
     if (result.spring !== "none") laneSfx.firecrackers(22);
@@ -582,13 +584,13 @@ function renderNotice() {
 
 /* ---------- Post-game review by a character ---------- */
 
-const reviews = new Map(); // `${handNumber}:${seat}` -> { status: "loading" | "done", text }
+const reviews = new Map(); // `${tableId}:${handNumber}:${seat}` -> { status: "loading" | "done", text }
 
 function reviewPanel() {
   const panel = el("div", "reviews");
   const asks = el("div", "review-asks");
   for (const player of state.players.filter((candidate) => !candidate.isHuman)) {
-    const key = `${state.handNumber}:${player.seat}`;
+    const key = `${handId()}:${player.seat}`;
     const entry = reviews.get(key);
     const ask = el("button", "review-ask", entry?.status === "loading" ? `${player.character?.shortName ?? player.name} is thinking…` : `Ask ${player.character?.shortName ?? player.name} to review this game`);
     ask.type = "button";
@@ -608,7 +610,7 @@ function reviewPanel() {
 }
 
 async function askReview(seat) {
-  const key = `${state.handNumber}:${seat}`;
+  const key = `${handId()}:${seat}`;
   reviews.set(key, { status: "loading" });
   renderNotice();
   try {
@@ -703,7 +705,7 @@ function render() {
   if (!state) return;
   document.body.dataset.mode = state.gameMode;
   document.body.dataset.phase = state.phase;
-  if (seen.hand !== state.handNumber) {
+  if (seen.hand !== handId()) {
     dom.drift.replaceChildren();
     seen.revealed = Boolean(state.bottomRevealed);
   }
@@ -714,7 +716,7 @@ function render() {
   renderTrick();
   syncPaperDrift();
   seen.bombs = state.bombsPlayed ?? 0;
-  seen.hand = state.handNumber;
+  seen.hand = handId();
   renderControls();
   renderStakes();
   renderNotice();
