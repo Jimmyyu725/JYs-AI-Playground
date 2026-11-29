@@ -409,8 +409,10 @@ async function runAiSeat(seat) {
     if (current.state.phase === "guessing") setTimeout(() => { if (isCurrent()) pump(); }, wait + 20);
   } catch (error) {
     if (!isCurrent()) return;
-    current.aiError = { seat, kind: "decision", message: publicError(error) };
-    addLog(`${player.name}'s model failed: ${publicError(error)}`, { kind: "system" });
+    // A table-talk leak quotes the secret word: only seats that know it may read the detail.
+    const secret = error?.parseCode === "talk_leak" && seatKnowsWord(current.state, seat);
+    current.aiError = { seat, kind: "decision", message: secret ? "its table talk named the secret word" : publicError(error) };
+    addLog(`${player.name}'s model failed: ${publicError(error)}`, { kind: "system", audience: secret ? "knowers" : "all" });
   } finally {
     if (table === current) {
       current.inFlight.delete(seat);

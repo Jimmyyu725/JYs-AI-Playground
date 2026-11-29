@@ -130,6 +130,21 @@ test("the human guesser cannot fetch the sharp picture under another name", asyn
   }
 });
 
+test("a drawer whose last answer leaks the word in table talk does not show the word to the human guesser", async () => {
+  let word = null;
+  await aiDrawsFirst((view) => {
+    if (!view.drawing?.secretWord) return choose;
+    word = view.drawing.secretWord;
+    return { ...describe, tableTalk: `Nobody will ever guess my ${word}!` };
+  });
+  const paused = await waitFor((state) => state.aiError);
+  assert.equal(attempts, 4, "one choice, then three rejected descriptions");
+  assert.equal(paused.view.phase, "prompting");
+  const leaks = new RegExp(`\\b${word}\\b`, "i");
+  assert.doesNotMatch(paused.aiError.message, leaks);
+  for (const entry of paused.log) assert.doesNotMatch(entry.text, leaks);
+});
+
 const modules = {
   express: import.meta.resolve("express"),
   registry: new URL("../src/platform/model-registry.js", import.meta.url).href,
