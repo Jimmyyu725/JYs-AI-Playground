@@ -754,6 +754,8 @@ export function register(app, ctx) {
   return {
     onListen() {
       table = restore();
+      // A finished game restored from disk was recorded before the restart.
+      if (table?.state.phase === "game_over") recordOnce(table, "game", () => null);
       if (table) {
         tableVersion += 1;
         pump();
