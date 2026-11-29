@@ -248,7 +248,9 @@ export function register(app, ctx) {
     const seat = Number(request.body?.seat);
     const player = current.players[seat];
     if (!player || player.isHuman) throw httpError(400, "Pick an AI seat to review the hand");
-    const key = `${current.state.handNumber}:${seat}`;
+    // The next hand may be dealt while the model writes, so keep the number of the hand under review.
+    const handNumber = current.state.handNumber;
+    const key = `${handNumber}:${seat}`;
     current.reviews ??= {};
     if (!current.reviews[key]) {
       const character = player.character;
@@ -267,7 +269,7 @@ A hand of Taiwan Mahjong (16-tile) just finished at your table, and someone aske
       if (!text) throw httpError(502, `${player.name} had nothing to say. Try again.`);
       current.reviews[key] = text;
     }
-    response.json({ seat, playerName: player.name, characterId: player.character?.id ?? null, handNumber: current.state.handNumber, review: current.reviews[key] });
+    response.json({ seat, playerName: player.name, characterId: player.character?.id ?? null, handNumber, review: current.reviews[key] });
   }));
 
   app.post("/api/taiwan-mahjong/retry-ai", route((_request, response) => {
