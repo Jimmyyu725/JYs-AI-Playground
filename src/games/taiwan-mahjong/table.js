@@ -112,6 +112,7 @@ export class TaiwanMahjongTable {
     let retry = null;
     for (let attempt = 0; attempt <= MAX_AUTOMATIC_RETRIES; attempt += 1) {
       const snapshot = this.snapshotFor(seat);
+      const windowAt = this.state.pending?.openedSeq ?? null;
       const instructions = buildDecisionInstructions(snapshot, { character: player.character, retry, tableTalk: false }) + TABLE_TALK_NUDGE;
       const startedAt = Date.now();
       const response = await decide({ instructions, input: snapshot, modelConfig: player.aiConfig, voice: player.character?.voice ?? "" });
@@ -119,7 +120,11 @@ export class TaiwanMahjongTable {
       let parsed = parseSeatDecision(this.state, seat, answer, { expectedSeq: snapshot.seq });
       // A human answering the same claim window moves seq on. The seat's own options do not
       // change with other seats' responses, so the answer stands if the seat is still deciding.
-      if (parsed.code === "stale_decision") parsed = parseSeatDecision(this.state, seat, answer);
+      // An answer to a window that has since closed is dropped: the loop asks the seat again.
+      if (parsed.code === "stale_decision") {
+        if (windowAt === null || this.state.pending?.openedSeq !== windowAt) return null;
+        parsed = parseSeatDecision(this.state, seat, answer);
+      }
       if (parsed.code === "not_your_turn") return null;
       if (parsed.ok) {
         this.state = applyAction(this.state, seat, parsed.action);

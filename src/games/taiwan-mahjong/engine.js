@@ -694,7 +694,8 @@ function openClaimWindow(state, from, tile) {
     return;
   }
   state.phase = "claim";
-  state.pending = { kind: "discard", tile, from, eligible, options, responses: {}, lastDiscard };
+  // openedSeq tells this window apart from a later one, so a late AI answer cannot land in the wrong one.
+  state.pending = { kind: "discard", tile, from, eligible, options, responses: {}, lastDiscard, openedSeq: state.seq };
 }
 
 // Nearest seat in turn order after `from` among the candidates.
@@ -795,7 +796,7 @@ function applyOwnTurn(state, seat, action) {
       }
     }
     state.phase = "robKong";
-    state.pending = { kind: "addedKong", tile: action.tile, from: seat, eligible, options, responses: {}, lastDiscard: false };
+    state.pending = { kind: "addedKong", tile: action.tile, from: seat, eligible, options, responses: {}, lastDiscard: false, openedSeq: state.seq };
     if (eligible.length === 0) completeAddedKong(state);
   }
 }
