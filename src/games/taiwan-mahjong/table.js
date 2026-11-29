@@ -204,7 +204,9 @@ export class TaiwanMahjongTable {
       standings: state.phase === "gameOver" ? this.standings() : null,
       humanActions: this.humanSeat === null ? [] : getLegalActions(state, this.humanSeat),
       tableTalk: this.tableTalk,
-      aiInsights: this.aiInsights,
+      // Action labels name concealed-kong tiles and waits, passes show who could claim, and
+      // summaries describe hands: a human opponent only sees them once the hand is over.
+      aiInsights: arena || state.phase === "handOver" || state.phase === "gameOver" ? this.aiInsights : [],
       aiThinking: hideClaimants && this.aiThinking
         ? { ...this.aiThinking, seat: null, seats: [], playerName: "The table", status: "Waiting for claims…" }
         : this.aiThinking,
