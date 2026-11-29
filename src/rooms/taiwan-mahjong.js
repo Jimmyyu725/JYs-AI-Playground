@@ -132,11 +132,13 @@ async function runAIChain() {
       broadcastState();
       // Reasoning can name a seat's concealed tiles: only spectators of an arena may read it.
       const arena = current.mode === "arena";
+      // In a human's claim window only seats that can claim are asked, so their events name no seat.
+      const claimWindow = !arena && (current.state.phase === "claim" || current.state.phase === "robKong");
       const outcomes = await Promise.allSettled(seats.map((seat) => current.playAISeat(seat, (request) => decide(request, {
         onStatus(status) {
           if (!live() || !current.aiThinking) return;
           current.aiThinking = { ...current.aiThinking, status };
-          channel.broadcast("ai_stream", { phase: "status", seat, status });
+          if (!claimWindow) channel.broadcast("ai_stream", { phase: "status", seat, status });
         },
         onSummaryDelta(delta) {
           if (live() && arena) channel.broadcast("ai_stream", { phase: "summary_delta", seat, delta });
