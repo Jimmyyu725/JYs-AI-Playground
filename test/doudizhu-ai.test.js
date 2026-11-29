@@ -108,3 +108,38 @@ test("does not retry non-retryable errors", async () => {
   );
   assert.equal(calls, 1);
 });
+
+test("a retried play tells the model in its instructions that the last play was rejected", async () => {
+  process.env.OPENAI_API_KEY ||= "test-key";
+  const outputs = [
+    { action: "play", cards: ["3C", "9C"], explanation: "Two singles." },
+    { action: "play", cards: ["9C", "9D"], explanation: "A pair." },
+  ];
+  const instructions = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    instructions.push(JSON.parse(init.body).instructions);
+    const text = JSON.stringify({ ...outputs.shift(), tableTalk: "" });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "response.output_text.delta", delta: text })}\n\n`));
+        controller.close();
+      },
+    });
+    return { ok: true, body, headers: new Headers() };
+  };
+  try {
+    const { decision, attempts } = await requestDoudizhuPlayWithRetry({
+      snapshotFactory: () => snapshotFor(["9C", "9D", "3C", "4C"], { leading: true }),
+      modelConfig: { model: "gpt-6-luna", reasoningEffort: "none" },
+    });
+    assert.equal(attempts, 2);
+    assert.deepEqual(decision.cards, ["9C", "9D"]);
+    assert.doesNotMatch(instructions[0], /AUTOMATIC RETRY/);
+    assert.match(instructions[1], /AUTOMATIC RETRY 1\/2/);
+    assert.match(instructions[1], /"3C","9C"/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

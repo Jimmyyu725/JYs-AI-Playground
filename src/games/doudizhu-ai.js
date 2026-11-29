@@ -202,7 +202,7 @@ export async function requestDoudizhuPlay(snapshot, modelConfig, callbacks = {})
     gameId: "doudizhu",
     modelConfig,
     tableTalk: { voice: snapshot.actor?.voice ?? "" },
-    instructions: playInstructions(snapshot),
+    instructions: playInstructions(snapshot, snapshot.retryContext ?? null),
     input: snapshot,
     schemaName: "doudizhu_play",
     schema: PLAY_SCHEMA,
