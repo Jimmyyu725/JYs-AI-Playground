@@ -274,10 +274,10 @@ function renderBoard(previousBoard) {
   }
   for (const node of el.stones.querySelectorAll(".is-last")) node.classList.remove("is-last");
   if (state.lastMove?.action === "place") stoneNodes.get(`${state.lastMove.row},${state.lastMove.column}`)?.classList.add("is-last");
-  // Move numbers (kifu view): the latest move played on each point, from the public log.
+  // Move numbers (kifu view): the latest move played on each point, from the full move list.
   const numbered = new Set();
-  for (const entry of state.logs) {
-    if (entry.kind !== "move" || !Number.isInteger(entry.row)) continue;
+  for (const entry of [...state.moves].reverse()) {
+    if (!Number.isInteger(entry.row)) continue;
     const key = `${entry.row},${entry.column}`;
     if (numbered.has(key)) continue;
     numbered.add(key);

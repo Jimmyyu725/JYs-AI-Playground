@@ -155,6 +155,39 @@ test("serializes and restores a complete authoritative Go game", () => {
   assert.equal(restored.positionHistory.size, game.positionHistory.size);
 });
 
+test("the review record and kifu numbers keep the opening of a game longer than the event log", () => {
+  const game = new GoGame({
+    gameMode: "arena",
+    arenaPaused: true,
+    boardSize: 19,
+    aiPlayers: [
+      { model: "gpt-6-luna", reasoningEffort: "low" },
+      { model: "gpt-6-luna", reasoningEffort: "low" },
+    ],
+  });
+  // 240 moves: black places on points of one checkerboard colour (so nothing is ever captured), white passes.
+  const points = [];
+  for (let row = 0; row < 19; row += 1) for (let column = 0; column < 19; column += 1) if ((row + column) % 2 === 0) points.push([row, column]);
+  for (let move = 0; move < 120; move += 1) {
+    play(game, "black", ...points[move]);
+    game.applyAction("white", "pass");
+  }
+  game.applyAction("black", "resign");
+  assert.ok(game.logs.length < 242, "the event log itself stays capped");
+
+  const check = (current) => {
+    const record = current.reviewSnapshot("black").moveRecord;
+    assert.equal(record.length, 241, "240 moves and the result");
+    assert.match(record[0], /plays A19/);
+    assert.match(record.at(-1), /resigns/);
+    const state = current.publicState();
+    assert.equal(state.moves.length, 240);
+    assert.deepEqual(state.moves[0], { moveNumber: 1, color: "black", row: 0, column: 0 });
+  };
+  check(game);
+  check(GoGame.fromSave(JSON.parse(JSON.stringify(game.toSave()))));
+});
+
 test("rejects a Go save whose current board is missing from superko history", () => {
   const game = new GoGame({ boardSize: 9 });
   play(game, "black", 0, 0);
