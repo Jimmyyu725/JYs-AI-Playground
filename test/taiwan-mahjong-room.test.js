@@ -151,13 +151,22 @@ test("a human table never shows the AI seats' reasoning, which names their conce
   const stream = await subscribe();
   try {
     const { body: opened } = await call("POST", "/game", { mode: "human-vs-ai", aiPlayers: [luna, luna, luna] });
-    const discard = opened.humanActions.find((action) => action.type === "discard");
-    assert.equal((await call("POST", "/action", { action: discard })).status, 200);
-    const back = await waitFor((state) => state.aiInsights.length > 0 && (state.seatsToAct.includes(0) || ["handOver", "gameOver"].includes(state.phase)));
-    assert.equal(back.players[1].hand, null, "opponents' hands stay hidden");
-    assert.ok(stream.events.some((event) => event.type === "ai_move"), "an AI seat acted");
+    // Play the human seat (pass on claims, discard otherwise) to the end of the hand; the
+    // insights reach the human only then.
+    let state = opened;
+    while (!["handOver", "gameOver"].includes(state.phase)) {
+      if (state.humanActions.length) {
+        assert.equal(state.players[1].hand, null, "opponents' hands stay hidden");
+        assert.deepEqual(state.aiInsights, [], "no AI insight during the hand");
+        const action = state.humanActions.find((option) => option.type === "pass") ?? state.humanActions.find((option) => option.type === "discard") ?? state.humanActions[0];
+        assert.equal((await call("POST", "/action", { action })).status, 200);
+      }
+      state = await waitFor((next) => next.humanActions.length > 0 || ["handOver", "gameOver"].includes(next.phase));
+    }
+    assert.ok(state.aiInsights.length > 0, "the AI seats acted");
     assert.equal(stream.events.filter((event) => event.type === "ai_stream" && event.payload.phase === "summary_delta").length, 0);
-    assert.doesNotMatch(JSON.stringify(back.aiInsights), /I hold/);
+    assert.equal(stream.events.filter((event) => event.type === "ai_move").length, 0, "action labels go to arena spectators only");
+    assert.doesNotMatch(JSON.stringify(state.aiInsights), /I hold/);
   } finally {
     await stream.stop();
   }
@@ -170,6 +179,7 @@ test("arena spectators still read the reasoning live", async () => {
     const played = await waitFor((state) => state.aiInsights.length > 0);
     assert.match(played.aiInsights[0].summary, /^I hold /);
     assert.ok(stream.events.some((event) => event.type === "ai_stream" && event.payload.phase === "summary_delta"));
+    assert.ok(stream.events.some((event) => event.type === "ai_move"));
   } finally {
     await call("POST", "/arena/pause");
     await stream.stop();
