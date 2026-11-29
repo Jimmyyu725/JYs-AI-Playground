@@ -51,7 +51,7 @@ let characters = [];
 let registry = null;
 let pickedTarget = null;
 let busy = false;
-const seen = { tableId: null, log: 0, coins: new Map(), lost: new Map(), talk: new Set(), insights: new Set() };
+const seen = { tableId: null, log: -1, coins: new Map(), lost: new Map(), talk: new Set(), insights: new Set() };
 const seatNodes = new Map();
 const revealQueue = [];
 let revealing = false;
@@ -589,7 +589,7 @@ function applyState(next) {
     $("#court").replaceChildren();
     seen.coins.clear();
     seen.lost.clear();
-    seen.log = 0;
+    seen.log = -1;
     log.clear();
     pickedTarget = null;
   }
@@ -601,8 +601,9 @@ function applyState(next) {
   const pause = $("#pause-button");
   pause.hidden = state.mode !== "arena" || state.over;
   pause.textContent = state.paused ? "Resume" : "Pause";
-  const newEntries = state.log.slice(seen.log);
-  seen.log = state.log.length;
+  // The engine keeps only the newest log entries, so find new ones by step, not by count.
+  const newEntries = state.log.filter((entry) => entry.step > seen.log);
+  seen.log = state.step;
   if (!freshTable) seen.tableId = state.id;
   renderCourt();
   renderStage();
