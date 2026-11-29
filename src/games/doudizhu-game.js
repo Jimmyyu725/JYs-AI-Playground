@@ -291,6 +291,8 @@ function firstBidderFor(handNumber) {
 export class DouDizhuGame {
   constructor(config = {}) {
     this.gameMode = config.gameMode === "arena" ? "arena" : "human";
+    // Every game restarts at hand 1, so clients tell games apart by this id.
+    this.tableId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     this.arenaPaused = this.gameMode === "arena" && Boolean(config.arenaPaused);
     this.handNumber = 0;
     this.phase = "bidding";
@@ -689,6 +691,7 @@ export class DouDizhuGame {
     return {
       tableTalk: this.tableTalk ?? [],
       gameId: "doudizhu",
+      tableId: this.tableId,
       gameMode: this.gameMode,
       phase: this.phase,
       handNumber: this.handNumber,
