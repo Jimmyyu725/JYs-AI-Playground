@@ -73,3 +73,20 @@ test("a finished table restored after a restart is not recorded on the ladder ag
   assert.equal((await after.call("POST", "/arena/resume")).status, 200);
   assert.equal(after.results.ladder("taiwan-mahjong").matchCount, 1);
 });
+
+test("an arena saved between hands comes back paused, and resuming deals the next hand", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "tw-mahjong-restore-"));
+  const before = await start(dataDir);
+  assert.equal((await before.call("POST", "/game", { mode: "arena", length: "short", aiPlayers: [luna, luna, luna, luna] })).status, 201);
+  await before.waitFor((state) => state.phase === "handOver" && state.handNumber === 1);
+  assert.equal((await savedPhase(dataDir, "handOver")).arenaPaused, false);
+
+  const after = await start(dataDir);
+  const restored = (await after.call("GET", "/state")).body;
+  assert.equal(restored.phase, "handOver");
+  assert.equal(restored.arenaPaused, true, "the page offers Resume instead of a next hand that never comes");
+  assert.equal((await after.call("POST", "/arena/resume")).status, 200);
+  const next = await after.waitFor((state) => state.handNumber === 2, 10000);
+  assert.equal(next.arenaPaused, false);
+  await after.call("POST", "/arena/pause");
+});
