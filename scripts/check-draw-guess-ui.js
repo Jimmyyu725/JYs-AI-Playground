@@ -6,7 +6,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { resolveChromePath } from "./chrome-path.js";
 
-const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4208";
 mkdirSync("tmp/browser", { recursive: true });
 
 async function post(path, body) {

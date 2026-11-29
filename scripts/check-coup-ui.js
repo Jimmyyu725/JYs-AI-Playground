@@ -1,10 +1,10 @@
-// Headless UI check for the Coup room. Needs a running server (PLAYGROUND_URL, default :4173).
+// Headless UI check for the Coup room. Needs a running server (PLAYGROUND_URL, default :4207).
 // Note: creating the table starts real AI requests for the AI seats.
 import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { resolveChromePath } from "./chrome-path.js";
 
-const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4207";
 const created = await fetch(`${baseURL}/api/coup/game`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },

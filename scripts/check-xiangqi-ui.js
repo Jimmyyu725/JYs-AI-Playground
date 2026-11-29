@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { chromium } from "playwright-core";
 import { resolveChromePath } from "./chrome-path.js";
 
-const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4206";
 const created = await fetch(`${baseURL}/api/xiangqi/game`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
