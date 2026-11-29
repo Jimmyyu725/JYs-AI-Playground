@@ -79,7 +79,8 @@ async function runDoudizhuAIChain(version) {
           broadcastDoudizhuState();
         },
         onSummaryDelta(delta) {
-          if (doudizhuGame !== table || version !== doudizhuGameVersion) return;
+          // Reasoning can name the actor's hidden hand: stream it to spectators of an arena only.
+          if (doudizhuGame !== table || version !== doudizhuGameVersion || !table.isArenaMode) return;
           broadcastDoudizhu("ai_stream", { phase: "summary_delta", seat, playerName: actor.name, delta });
         },
       };
@@ -120,12 +121,14 @@ async function runDoudizhuAIChain(version) {
 
         if (doudizhuGame !== table || version !== doudizhuGameVersion) return;
         const latencyMs = performance.now() - startedAt;
-        const visibleSummary = decision.reasoningSummary || decision.explanation;
+        // A human opponent gets the public rationale instead of the reasoning.
+        const reasoningSummary = table.isArenaMode ? decision.reasoningSummary : "";
+        const visibleSummary = reasoningSummary || decision.explanation;
         const talk = pushTableTalk(table, { speaker: seat, playerName: actor.name, characterId: actor.character?.id ?? null, text: decision.tableTalk });
         if (talk) broadcastDoudizhu("table_talk", talk);
         table.recordAIInsight(seat, {
           summary: visibleSummary,
-          summarySource: decision.reasoningSummary ? "openai_reasoning_summary" : "public_decision_rationale",
+          summarySource: reasoningSummary ? "openai_reasoning_summary" : "public_decision_rationale",
           explanation: decision.explanation,
           latencyMs,
           action: insightAction,

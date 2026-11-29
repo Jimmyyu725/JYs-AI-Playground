@@ -13,13 +13,16 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "tw-mahjong-room-"));
 const results = new ResultsStore(path.join(dataDir, "results.json"));
 let failNext = 0;
 const calls = [];
-async function decide(request) {
+async function decide(request, callbacks = {}) {
   calls.push(request);
   if (failNext > 0) {
     failNext -= 1;
     throw new Error("upstream timeout");
   }
-  return { output: { actionId: 1 }, tableTalk: calls.length % 9 === 0 ? "Pour me another glass." : null };
+  // Like a real model, the reasoning talks about the seat's own concealed tiles.
+  const reasoningSummary = `I hold ${request.input.you.hand.join(" ")}.`;
+  callbacks.onSummaryDelta?.(reasoningSummary);
+  return { output: { actionId: 1 }, tableTalk: calls.length % 9 === 0 ? "Pour me another glass." : null, reasoningSummary };
 }
 
 registerGameDefaults(room.id, room.defaults);
@@ -40,6 +43,31 @@ async function call(method, route, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: response.status, body: await response.json() };
+}
+
+/** Subscribes to the room's event stream like the page does and collects every event. */
+async function subscribe() {
+  const controller = new AbortController();
+  const response = await fetch(`${base}/events`, { signal: controller.signal });
+  const events = [];
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const reading = (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split("\n\n");
+        buffer = blocks.pop();
+        for (const block of blocks) if (block.startsWith("data: ")) events.push(JSON.parse(block.slice(6)));
+      }
+    } catch {
+      // Aborted at the end of the test.
+    }
+  })();
+  return { events, stop: () => (controller.abort(), reading) };
 }
 
 async function waitFor(predicate, timeoutMs = 15000) {
@@ -102,4 +130,33 @@ test("a human table waits for the human, rejects illegal moves, and pauses on an
   assert.equal((await call("POST", "/retry-ai")).status, 200);
   const back = await waitFor((state) => state.seatsToAct.includes(0) || ["handOver", "gameOver"].includes(state.phase));
   assert.equal(back.aiError, null);
+});
+
+test("a human table never shows the AI seats' reasoning, which names their concealed tiles", async () => {
+  const stream = await subscribe();
+  try {
+    const { body: opened } = await call("POST", "/game", { mode: "human-vs-ai", aiPlayers: [luna, luna, luna] });
+    const discard = opened.humanActions.find((action) => action.type === "discard");
+    assert.equal((await call("POST", "/action", { action: discard })).status, 200);
+    const back = await waitFor((state) => state.aiInsights.length > 0 && (state.seatsToAct.includes(0) || ["handOver", "gameOver"].includes(state.phase)));
+    assert.equal(back.players[1].hand, null, "opponents' hands stay hidden");
+    assert.ok(stream.events.some((event) => event.type === "ai_move"), "an AI seat acted");
+    assert.equal(stream.events.filter((event) => event.type === "ai_stream" && event.payload.phase === "summary_delta").length, 0);
+    assert.doesNotMatch(JSON.stringify(back.aiInsights), /I hold/);
+  } finally {
+    await stream.stop();
+  }
+});
+
+test("arena spectators still read the reasoning live", async () => {
+  const stream = await subscribe();
+  try {
+    assert.equal((await call("POST", "/game", { mode: "arena", length: "single", aiPlayers: [luna, luna, luna, luna] })).status, 201);
+    const played = await waitFor((state) => state.aiInsights.length > 0);
+    assert.match(played.aiInsights[0].summary, /^I hold /);
+    assert.ok(stream.events.some((event) => event.type === "ai_stream" && event.payload.phase === "summary_delta"));
+  } finally {
+    await call("POST", "/arena/pause");
+    await stream.stop();
+  }
 });
