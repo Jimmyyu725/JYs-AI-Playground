@@ -175,6 +175,9 @@ export class TaiwanMahjongTable {
       view.players = view.players.map((player) => ({ ...player, hand: [...state.players[player.seat].hand] }));
       view.drawnTile = state.phase === "discard" ? state.turn.drawnTile : null;
     }
+    // Only seats with a claim option get asked in a claim window, so naming them would tell the
+    // human who holds a pair of the tile or waits on it.
+    const hideClaimants = !arena && (state.phase === "claim" || state.phase === "robKong");
     return {
       tableId: this.tableId,
       mode: this.mode,
@@ -193,6 +196,7 @@ export class TaiwanMahjongTable {
           reasoningEffort: seat.aiConfig?.reasoningEffort ?? null,
         };
       }),
+      seatsToAct: hideClaimants ? view.seatsToAct.filter((seat) => seat === this.humanSeat) : view.seatsToAct,
       turnDrew: state.phase === "discard" ? state.turn.drew : null,
       log: state.log.slice(-60),
       logTotal: state.log.length,
@@ -201,7 +205,9 @@ export class TaiwanMahjongTable {
       humanActions: this.humanSeat === null ? [] : getLegalActions(state, this.humanSeat),
       tableTalk: this.tableTalk,
       aiInsights: this.aiInsights,
-      aiThinking: this.aiThinking,
+      aiThinking: hideClaimants && this.aiThinking
+        ? { ...this.aiThinking, seat: null, seats: [], playerName: "The table", status: "Waiting for claims…" }
+        : this.aiThinking,
       aiError: this.aiError,
       arenaPaused: this.arenaPaused,
     };
