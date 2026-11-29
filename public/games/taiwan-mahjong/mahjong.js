@@ -34,7 +34,7 @@ let lastResultKey = null;
 let thinkingSummary = "";
 let lastDrawKey = "";
 const seenMelds = new Map(); // "<table>:<hand>:<seat>" -> meld count already shown, to flip only new melds
-const reviews = new Map(); // "<hand>:<seat>" -> { player, text }, survives re-renders of the result card
+const reviews = new Map(); // "<table>:<hand>:<seat>" -> { player, text }, survives re-renders of the result card
 const seatFigures = new Map(); // seat -> figure.kit-seat
 
 // ---------------------------------------------------------------------------
@@ -600,18 +600,20 @@ function renderResult() {
       const cite = el("cite", null, `— ${player.character?.name ?? player.name}, ${player.character?.title ?? ""}`);
       quote.replaceChildren(el("p", null, text), cite);
     };
-    const shown = [...reviews.entries()].filter(([key]) => key.startsWith(`${state.handNumber}:`)).pop();
+    const shown = [...reviews.entries()].filter(([key]) => key.startsWith(`${state.tableId}:${state.handNumber}:`)).pop();
     if (shown) showReview(shown[1].player, shown[1].text);
     for (const player of reviewers) {
       const button = el("button", "mj-ghost mj-small", `Ask ${player.name} to review`);
       button.type = "button";
       button.addEventListener("click", async () => {
+        // The hand this card is about: the next hand (or a new table) may be dealt while the review is written.
+        const hand = `${state.tableId}:${state.handNumber}`;
         for (const other of ask.querySelectorAll("button")) other.disabled = true;
         quote.hidden = false;
         quote.replaceChildren(el("p", "mj-review-wait", `${player.name} lights a cigarette and thinks it over…`));
         try {
           const answer = await post("/review", { seat: player.seat });
-          reviews.set(`${answer.handNumber}:${player.seat}`, { player, text: answer.review });
+          reviews.set(`${hand}:${player.seat}`, { player, text: answer.review });
           showReview(player, answer.review);
           if (!quote.isConnected) renderResult();
           else quote.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
