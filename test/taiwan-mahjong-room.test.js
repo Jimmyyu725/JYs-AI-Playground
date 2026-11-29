@@ -21,6 +21,7 @@ async function decide(request, callbacks = {}) {
   }
   // Like a real model, the reasoning talks about the seat's own concealed tiles.
   const reasoningSummary = `I hold ${request.input.you.hand.join(" ")}.`;
+  callbacks.onStatus?.(`Thinking in ${request.input.phase}`);
   callbacks.onSummaryDelta?.(reasoningSummary);
   return { output: { actionId: 1 }, tableTalk: calls.length % 9 === 0 ? "Pour me another glass." : null, reasoningSummary };
 }
@@ -166,6 +167,9 @@ test("a human table never shows the AI seats' reasoning, which names their conce
     assert.ok(state.aiInsights.length > 0, "the AI seats acted");
     assert.equal(stream.events.filter((event) => event.type === "ai_stream" && event.payload.phase === "summary_delta").length, 0);
     assert.equal(stream.events.filter((event) => event.type === "ai_move").length, 0, "action labels go to arena spectators only");
+    const statuses = stream.events.filter((event) => event.type === "ai_stream" && event.payload.phase === "status").map((event) => event.payload.status);
+    assert.ok(statuses.includes("Thinking in discard"), "own turns still report their status");
+    assert.ok(!statuses.some((status) => /claim|robKong/.test(status)), "no event names a seat asked in a claim window");
     assert.doesNotMatch(JSON.stringify(state.aiInsights), /I hold/);
   } finally {
     await stream.stop();
