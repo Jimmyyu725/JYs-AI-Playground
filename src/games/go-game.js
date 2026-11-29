@@ -53,6 +53,8 @@ export class GoGame {
     this.lastMove = null;
     this.result = null;
     this.logs = [];
+    // Every move's log entry, uncapped: the review and the kifu numbers need the whole game.
+    this.moves = [];
     this.aiInsights = [];
     this.aiThinking = null;
     this.aiError = null;
@@ -149,6 +151,8 @@ export class GoGame {
     game.lastMove = state.lastMove == null ? null : structuredClone(state.lastMove);
     game.result = state.result == null ? null : structuredClone(state.result);
     game.logs = savedArray(state.logs, "logs").slice(-220);
+    // Saves from before the move list only have the moves still in the capped log.
+    game.moves = state.moves === undefined ? game.logs.filter((entry) => entry.kind === "move") : savedArray(state.moves, "moves");
     game.aiInsights = savedArray(state.aiInsights, "AI insights");
     game.aiError = state.aiError == null ? null : structuredClone(state.aiError);
     game.aiThinking = null;
@@ -274,7 +278,7 @@ export class GoGame {
       this.consecutivePasses += 1;
       this.moveNumber += 1;
       this.lastMove = { action: "pass", color, moveNumber: this.moveNumber };
-      this._log("move", `${player.name} passes.`, { color });
+      this.moves.push(this._log("move", `${player.name} passes.`, { color }));
       if (this.consecutivePasses >= 2) {
         this._completeByScore();
         return;
@@ -293,7 +297,7 @@ export class GoGame {
     const coordinate = goCoordinate(row, column, this.boardSize);
     player.lastAction = simulation.captured ? `${coordinate} · captured ${simulation.captured}` : coordinate;
     this.lastMove = { action: "place", color, row, column, coordinate, captured: simulation.captured, moveNumber: this.moveNumber };
-    this._log("move", `${player.name} plays ${coordinate}${simulation.captured ? ` and captures ${simulation.captured}` : ""}.`, { color, row, column });
+    this.moves.push(this._log("move", `${player.name} plays ${coordinate}${simulation.captured ? ` and captures ${simulation.captured}` : ""}.`, { color, row, column }));
     this.currentColor = opposite(this.currentColor);
   }
 
@@ -415,6 +419,7 @@ export class GoGame {
         lastMove: this.lastMove == null ? null : structuredClone(this.lastMove),
         result: this.result == null ? null : structuredClone(this.result),
         logs: structuredClone(this.logs),
+        moves: structuredClone(this.moves),
         aiInsights: structuredClone(this.aiInsights),
         aiError: this.aiError == null ? null : structuredClone(this.aiError),
         positionHistory: [...this.positionHistory],
@@ -441,15 +446,17 @@ export class GoGame {
   }
 
   _log(kind, text, extra = {}) {
-    this.logs.push({
+    const entry = {
       id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       kind,
       text,
       moveNumber: this.moveNumber,
       at: new Date().toISOString(),
       ...extra,
-    });
+    };
+    this.logs.push(entry);
     this.logs = this.logs.slice(-220);
+    return entry;
   }
 
   aiSnapshot() {
@@ -507,7 +514,7 @@ export class GoGame {
         voice: reviewer.character.voice ?? "",
       },
       players: this.players.map((player) => ({ color: player.color, name: player.name, isHuman: player.isHuman })),
-      moveRecord: this.logs.filter((entry) => entry.kind === "move" || entry.kind === "result").map((entry) => entry.text),
+      moveRecord: [...this.moves, ...this.logs.filter((entry) => entry.kind === "result")].map((entry) => entry.text),
     };
   }
 
@@ -548,6 +555,7 @@ export class GoGame {
       players: this.players.map((player) => ({ ...player, character: player.character ? { ...player.character } : null, aiConfig: player.aiConfig ? { ...player.aiConfig } : null })),
       humanCanAct: this.phase === "active" && Boolean(this.currentPlayer?.isHuman) && !this.aiError,
       logs: [...this.logs].reverse(),
+      moves: this.moves.map(({ moveNumber, color, row, column }) => ({ moveNumber, color, row, column })),
     };
   }
 }
