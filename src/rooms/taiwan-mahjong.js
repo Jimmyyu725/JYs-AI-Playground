@@ -130,6 +130,8 @@ async function runAIChain() {
       const names = seats.map((seat) => current.players[seat].name).join(" and ");
       current.aiThinking = { seat: seats[0], seats, playerName: names, status: `Asking ${first.aiConfig.model}…`, startedAt: Date.now(), retry: null };
       broadcastState();
+      // Reasoning can name a seat's concealed tiles: only spectators of an arena may read it.
+      const arena = current.mode === "arena";
       const outcomes = await Promise.allSettled(seats.map((seat) => current.playAISeat(seat, (request) => decide(request, {
         onStatus(status) {
           if (!live() || !current.aiThinking) return;
@@ -137,9 +139,9 @@ async function runAIChain() {
           channel.broadcast("ai_stream", { phase: "status", seat, status });
         },
         onSummaryDelta(delta) {
-          if (live()) channel.broadcast("ai_stream", { phase: "summary_delta", seat, delta });
+          if (live() && arena) channel.broadcast("ai_stream", { phase: "summary_delta", seat, delta });
         },
-      }), {
+      }).then((response) => (arena ? response : { ...response, reasoningSummary: "" })), {
         onRetry({ retryNumber, maxRetries, error }) {
           if (!live()) return;
           current.aiThinking = { ...current.aiThinking, status: `${current.players[seat].name}: ${error}. Retrying (${retryNumber}/${maxRetries})…`, retry: retryNumber };

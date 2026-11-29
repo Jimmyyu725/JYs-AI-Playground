@@ -108,7 +108,8 @@ async function runAIChain(version) {
             broadcastState();
           },
           onSummaryDelta(delta) {
-            if (game !== table || version !== gameVersion) return;
+            // Reasoning can name the actor's hole cards: stream it to spectators of an arena only.
+            if (game !== table || version !== gameVersion || !table.isArenaMode) return;
             broadcast("ai_stream", { phase: "summary_delta", seat, playerName: actor.name, delta });
           },
         };
@@ -132,8 +133,9 @@ async function runAIChain(version) {
             const phaseBefore = table.phase;
             table.applyAction(seat, decision.action, decision.targetTotal);
             const latencyMs = performance.now() - startedAt;
-            const visibleSummary = decision.reasoningSummary || decision.explanation;
-            const summarySource = decision.reasoningSource || "public_decision_rationale";
+            // A human opponent gets the public rationale instead of the reasoning.
+            const visibleSummary = (table.isArenaMode && decision.reasoningSummary) || decision.explanation;
+            const summarySource = (table.isArenaMode && decision.reasoningSource) || "public_decision_rationale";
             const talk = pushTableTalk(table, { speaker: seat, playerName: actor.name, characterId: actor.character?.id ?? null, text: decision.tableTalk });
             if (talk) broadcast("table_talk", talk);
             table.recordAIInsight(seat, {
