@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_CHARACTERS, getCharacter } from "../src/platform/characters.js";
-import { applyAction as applyEngineAction, getSeatsToAct } from "../src/games/taiwan-mahjong/engine.js";
+import { applyAction as applyEngineAction, arrangeWall, getSeatsToAct } from "../src/games/taiwan-mahjong/engine.js";
 import { listNumberedActions } from "../src/games/taiwan-mahjong/ai-view.js";
 import { MAX_AUTOMATIC_RETRIES, TaiwanMahjongTable } from "../src/games/taiwan-mahjong/table.js";
 
@@ -112,6 +112,46 @@ test("an answer that went stale because the human answered the same claim window
   };
   const result = await table.playAISeat(second, interleaved);
   assert.ok(result === null || result.decision.ok);
+});
+
+test("a late answer stands in its own claim window but is not applied to a newer one", async () => {
+  const hands = [
+    ["5p", "5p", "RD", "NW", "1m", "4m", "7m", "1s", "4s", "7s", "2p", "8p", "EW", "SW", "WW", "GD"],
+    ["5p", "2m", "5m", "8m", "2s", "5s", "8s", "1p", "7p", "9p", "3m", "6m", "9s", "EW", "SW", "WW"],
+    ["3p", "4p", "RD", "RD", "2m", "3m", "6m", "8m", "2s", "3s", "6s", "9s", "SW", "WW", "GD", "GD"],
+    ["4m", "5m", "7m", "9m", "4s", "5s", "7s", "9s", "1p", "2p", "6p", "8p", "EW", "3s", "6p", "8p"],
+  ];
+  // Seat 2 may chow seat 1's 5p while the human may pung it; seat 2 answers only after the human acts.
+  async function lateChowAnswer(humanMoves) {
+    const wall = arrangeWall({ dealer: 0, hands, front: ["9m", "1m"] }, () => 0.5);
+    const table = new TaiwanMahjongTable({ mode: "human-vs-ai", aiSeats: seats(3), wall, length: "single" });
+    table.humanAction({ type: "discard", tile: "NW" });
+    table.state = applyEngineAction(table.state, 1, { type: "discard", tile: "5p" });
+    assert.deepEqual(getSeatsToAct(table.state), [2, 0]);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    let shown = null;
+    const late = table.playAISeat(2, async ({ input }) => {
+      shown = input.legalActions;
+      await gate;
+      return { output: { actionId: 1 }, tableTalk: "" };
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.match(shown[0].label, /^Chow the discard 5p/);
+    for (const move of humanMoves) table.humanAction(move);
+    release();
+    return { table, result: await late };
+  }
+
+  const same = await lateChowAnswer([{ type: "pass" }]);
+  assert.equal(same.result.decision.action.type, "chow", "the human passing leaves the window open, so the chow stands");
+  assert.equal(same.table.state.players[2].melds[0].type, "chow");
+
+  // The human pungs (closing that window) and discards RD, which opens a window where seat 2 can pung.
+  const newer = await lateChowAnswer([{ type: "pung" }, { type: "discard", tile: "RD" }]);
+  assert.equal(newer.result, null, "the answer to the old window is dropped so the seat is asked again");
+  assert.deepEqual(newer.table.state.players[2].melds, []);
+  assert.deepEqual(getSeatsToAct(newer.table.state), [2]);
 });
 
 test("a human move that closes the claim window clears a pause on the AI seat it made moot", () => {
