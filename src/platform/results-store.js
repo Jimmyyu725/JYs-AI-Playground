@@ -64,7 +64,7 @@ function applyElo(ratings, match) {
   const best = Math.min(...match.ranks);
   const worst = Math.max(...match.ranks);
   const seen = new Set();
-  for (const { key, participant, rank } of entrants) {
+  for (const { key, participant } of entrants) {
     const entry = (ratings[key] ??= {
       key,
       kind: participant.kind,
@@ -79,9 +79,12 @@ function applyElo(ratings, match) {
     if (seen.has(key)) continue;
     seen.add(key);
     entry.rating += delta[key];
+    // Like the rating, the record counts only games against another entrant, judged by the key's best seat.
+    if (entrants.every((other) => other.key === key)) continue;
+    const keyBest = Math.min(...entrants.filter((other) => other.key === key).map((other) => other.rank));
     entry.matches += 1;
     if (best === worst) entry.draws += 1;
-    else if (rank === best) entry.wins += 1;
+    else if (keyBest === best) entry.wins += 1;
     else entry.losses += 1;
   }
   return Object.fromEntries(Object.entries(delta).map(([key, value]) => [key, Math.round(value * 10) / 10]));

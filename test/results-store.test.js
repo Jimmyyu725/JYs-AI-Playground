@@ -39,6 +39,25 @@ test("scores rank highest first and the overall ladder spans games", () => {
   assert.equal(overview.games.holdem[0].key, "gpt-6-luna@low");
 });
 
+test("a model that only played itself gets no win or loss, whatever the seat order", () => {
+  const { store } = tempStore();
+  const twin = { ...luna, name: "C", characterId: "c" };
+  store.recordMatch({ gameId: "go", mode: "arena", participants: [{ ...luna, place: 1 }, { ...twin, place: 2 }] });
+  store.recordMatch({ gameId: "go", mode: "arena", participants: [{ ...luna, place: 2 }, { ...twin, place: 1 }] });
+  const [entry] = store.ladder("go").ratings;
+  assert.deepEqual({ key: entry.key, rating: entry.rating, matches: entry.matches, wins: entry.wins, losses: entry.losses, draws: entry.draws }, { key: "gpt-6-luna@low", rating: INITIAL_RATING, matches: 0, wins: 0, losses: 0, draws: 0 });
+});
+
+test("a model on several seats is judged by its best seat, not its first", () => {
+  const { store } = tempStore();
+  // Dou Dizhu: luna loses as the landlord (seat 0) but wins as a farmer beside sol.
+  store.recordMatch({ gameId: "doudizhu", mode: "arena", participants: [{ ...luna, place: 2 }, { ...luna, name: "C", characterId: "c", place: 1 }, { ...sol, place: 1 }] });
+  const lunaEntry = store.ladder("doudizhu").ratings.find((entry) => entry.key === "gpt-6-luna@low");
+  assert.equal(lunaEntry.matches, 1);
+  assert.equal(lunaEntry.wins, 1);
+  assert.equal(lunaEntry.losses, 0);
+});
+
 test("rejects malformed matches", () => {
   const { store } = tempStore();
   assert.throws(() => store.recordMatch({ gameId: "go", mode: "solo", participants: [] }), /mode/);
