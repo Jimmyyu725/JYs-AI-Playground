@@ -15,6 +15,23 @@ const results = new ResultsStore(path.join(dataDir, "results.json"));
 
 const app = express();
 app.disable("x-powered-by");
+// The hall has no login and relies on network position, which a form, beacon or no-cors fetch from
+// another site's page in a trusted browser gets around. Browsers send Origin on those requests; a
+// state change whose Origin is not this host is refused. Clients without Origin (curl, scripts) pass.
+app.use((request, response, next) => {
+  const origin = request.get("origin");
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method) || origin === undefined) return next();
+  let originHost = null;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    // "null" or a malformed Origin matches no host.
+  }
+  // Behind Caddy the browser's host may arrive as X-Forwarded-Host.
+  const forwardedHost = request.get("x-forwarded-host")?.split(",")[0].trim();
+  if (originHost && (originHost === forwardedHost || originHost === request.get("host"))) return next();
+  response.status(403).json({ error: "Cross-site request refused" });
+});
 app.use(express.json({ limit: "32kb" }));
 app.use(express.static(path.join(rootDir, "public"), { extensions: ["html"] }));
 
