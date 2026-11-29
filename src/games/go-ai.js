@@ -49,6 +49,12 @@ export async function requestGoDecision(snapshot, modelConfig, callbacks = {}) {
     schema: GO_DECISION_SCHEMA,
   }, callbacks);
   const decision = response.output;
+  // DeepSeek's JSON mode does not enforce the schema enum, so "Pass" or "PASS" can arrive here.
+  if (!["place", "pass", "resign"].includes(decision?.action)) {
+    const error = new AIDecisionError("The model returned no valid Go action", "invalid_move");
+    error.rejectedDecision = decision;
+    throw error;
+  }
   if (decision.action === "place") {
     if (!Number.isInteger(decision.row) || !Number.isInteger(decision.column)) {
       const error = new AIDecisionError("The model omitted a Go intersection", "invalid_move");
