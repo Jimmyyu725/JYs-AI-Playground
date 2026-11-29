@@ -67,3 +67,40 @@ test("does not retry OpenAI connection errors", async () => {
   );
   assert.equal(calls, 1);
 });
+
+test("an action outside place, pass and resign is retried instead of reaching the game", async () => {
+  process.env.OPENAI_API_KEY ||= "test-key";
+  const outputs = [
+    { action: "Pass", row: null, column: null, explanation: "Nothing left to gain." },
+    { action: "pass", row: null, column: null, explanation: "Nothing left to gain." },
+  ];
+  const instructions = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    instructions.push(JSON.parse(init.body).instructions);
+    const text = JSON.stringify({ ...outputs.shift(), tableTalk: "" });
+    const encoder = new TextEncoder();
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "response.output_text.delta", delta: text })}\n\n`));
+        controller.close();
+      },
+    });
+    return { ok: true, body, headers: new Headers() };
+  };
+  try {
+    const { decision, attempts } = await requestGoDecisionWithRetry({
+      snapshotFactory: () => ({
+        actor: { name: "Hana", title: "The Quiet Blade", color: "black", personality: "Calm." },
+        rules: { komi: 7.5 },
+        legalPlacements: [[0, 0, "A9"]],
+      }),
+      modelConfig: { model: "gpt-6-luna", reasoningEffort: "low" },
+    });
+    assert.equal(attempts, 2);
+    assert.equal(decision.action, "pass");
+    assert.match(instructions[1], /AUTOMATIC RETRY 1\/2/);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
