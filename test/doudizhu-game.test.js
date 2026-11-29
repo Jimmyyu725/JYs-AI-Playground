@@ -188,6 +188,27 @@ test("enforces turn order, hand membership, and pass rules during play", () => {
   assert.equal(game.lastPlay, null);
 });
 
+test("passes from a finished trick are not shown on the next trick", () => {
+  const game = new DouDizhuGame({ gameMode: "human" });
+  const landlord = game.currentActorSeat;
+  game.applyBid(landlord, 1);
+  const farmerOne = (landlord + 1) % 3;
+  const farmerTwo = (landlord + 2) % 3;
+  game.applyBid(farmerOne, 0);
+  game.applyBid(farmerTwo, 0);
+
+  game.applyAction(landlord, "play", [game.players[landlord].hand[0]]);
+  game.applyAction(farmerOne, "pass");
+  game.applyAction(farmerTwo, "pass");
+  const lead = game.players[landlord].hand[0];
+  game.applyAction(landlord, "play", [lead]);
+  const lastActions = game.publicState().players.map((player) => player.lastAction);
+  assert.equal(lastActions[landlord], lead);
+  assert.equal(lastActions[farmerOne], "");
+  assert.equal(lastActions[farmerTwo], "");
+  assert.ok(game.aiSnapshot().table.players.every((player) => player.lastAction !== "Passed"));
+});
+
 test("a follower must beat the last play with the same type or a bomb", () => {
   const game = new DouDizhuGame({ gameMode: "human" });
   const landlord = game.currentActorSeat;

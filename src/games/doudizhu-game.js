@@ -480,6 +480,8 @@ export class DouDizhuGame {
         this.leaderSeat = this.lastPlaySeat;
         this.lastPlay = null;
         this.passesSincePlay = 0;
+        // The passes belong to the finished trick: they must not show on the next one.
+        for (const other of this.players) if (other.seat !== this.lastPlaySeat) other.lastAction = "";
       } else {
         this.currentActorSeat = (seat + 1) % 3;
       }
