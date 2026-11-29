@@ -563,6 +563,8 @@ export function register(app, ctx) {
 
   app.get("/api/draw-guess/image/:name", (request, response, next) => {
     try {
+      // Only a bare image name: a decoded "x/<name>" would reach the same file but dodge the blur check below.
+      if (!IMAGE_NAME.test(request.params.name)) throw httpError(404, "No such image");
       const file = imagePath(request.params.name);
       if (!fs.existsSync(file)) throw httpError(404, "No such image");
       // The human guesser gets the same server-blurred picture the AI guessers get, never the sharp
