@@ -328,14 +328,17 @@ function storeImage(buffer) {
   return `/api/draw-guess/image/${name}`;
 }
 
+/** Every blurred picture and salon thumbnail goes through here, so the cache stays small. */
+function cacheImage(key, dataUrl) {
+  blurCache.set(key, dataUrl);
+  while (blurCache.size > 24) blurCache.delete(blurCache.keys().next().value);
+}
+
 function blurredImageFor(state, seat, now) {
   const input = visionInputFor(state, seat, now);
   if (!input) return null;
   const key = `${input.imageRef}@${input.blurPx}`;
-  if (!blurCache.has(key)) {
-    blurCache.set(key, blurredPngDataUrl(fs.readFileSync(imagePath(input.imageRef)), input.blurPx));
-    if (blurCache.size > 24) blurCache.delete(blurCache.keys().next().value);
-  }
+  if (!blurCache.has(key)) cacheImage(key, blurredPngDataUrl(fs.readFileSync(imagePath(input.imageRef)), input.blurPx));
   return blurCache.get(key);
 }
 
@@ -587,7 +590,7 @@ export function register(app, ctx) {
       if (request.query.thumb !== undefined) {
         // Salon thumbnails: a 512 px copy instead of the full-size original.
         const key = `${request.params.name}@thumb`;
-        if (!blurCache.has(key)) blurCache.set(key, blurredPngDataUrl(fs.readFileSync(file), 0));
+        if (!blurCache.has(key)) cacheImage(key, blurredPngDataUrl(fs.readFileSync(file), 0));
         response.set("Content-Type", "image/png");
         return response.send(Buffer.from(blurCache.get(key).split(",")[1], "base64"));
       }
