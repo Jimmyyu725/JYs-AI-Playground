@@ -313,6 +313,8 @@ A hand of Taiwan Mahjong (16-tile) just finished at your table, and someone aske
         // A resumed table never fires a model call by itself: it waits for an explicit retry.
         const seat = table.nextAISeat();
         if (seat !== null) table.setAIError(seat, "The server restarted mid-decision. Press retry to continue.");
+        // Its timer for the next deal is gone too: an arena between hands comes back paused, and Resume deals.
+        if (table.mode === "arena" && table.state.phase === "handOver") table.arenaPaused = true;
         tableVersion += 1;
       } catch (error) {
         if (error.code !== "ENOENT") console.error(`Could not resume the Taiwan Mahjong table: ${error.message}`);
