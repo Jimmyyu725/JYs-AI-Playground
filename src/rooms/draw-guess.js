@@ -462,6 +462,8 @@ function pump() {
     runImageJob();
   } else if (state.phase === "guessing") {
     const now = Date.now();
+    // Past the deadline no seat has a move; the next tick ends the round and pumps again.
+    if (now >= round.deadlineAt) return;
     for (const seat of guesserSeats(state)) {
       const player = table.players[seat];
       if (player.isHuman || table.inFlight.has(seat) || !guesserIsActive(state, seat)) continue;
