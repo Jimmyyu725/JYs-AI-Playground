@@ -68,6 +68,32 @@ test("public state hides other hands from the human and shows all hands to arena
   assert.equal(arena.humanSeat, null);
 });
 
+test("the human's view of a claim window does not show which AI seats may claim", () => {
+  let windows = 0;
+  for (let seed = 1; seed < 60; seed += 1) {
+    const discards = new TaiwanMahjongTable({ mode: "human-vs-ai", aiSeats: seats(3), seed }).publicState().humanActions.filter((action) => action.type === "discard");
+    for (const discard of discards) {
+      const table = new TaiwanMahjongTable({ mode: "human-vs-ai", aiSeats: seats(3), seed });
+      table.humanAction(discard);
+      if (table.state.phase !== "claim") continue;
+      windows += 1;
+      const claimants = getSeatsToAct(table.state);
+      const names = claimants.map((seat) => table.players[seat].name).join(" and ");
+      table.aiThinking = { seat: claimants[0], seats: claimants, playerName: names, status: `${names}: retrying`, startedAt: Date.now(), retry: 1 };
+      const view = JSON.parse(JSON.stringify(table.publicState()));
+      assert.deepEqual(view.seatsToAct, [], `seed ${seed}: no AI claimant is lit`);
+      assert.equal(view.aiThinking.seat, null);
+      assert.deepEqual(view.aiThinking.seats, []);
+      assert.ok(!JSON.stringify(view.aiThinking).includes(table.players[claimants[0]].name), "no claimant is named");
+      // Arena spectators still see who is deciding.
+      const arena = new TaiwanMahjongTable({ mode: "arena", aiSeats: seats(4), seed });
+      arena.state = table.state;
+      assert.deepEqual(arena.publicState().seatsToAct, claimants);
+    }
+  }
+  assert.ok(windows > 0, "some human discard opened a claim window");
+});
+
 test("malformed answers are retried with the error fed back, then the table pauses", async () => {
   const table = new TaiwanMahjongTable({ mode: "arena", aiSeats: seats(4), seed: 11 });
   const calls = [];
