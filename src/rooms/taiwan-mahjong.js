@@ -308,6 +308,8 @@ A hand of Taiwan Mahjong (16-tile) just finished at your table, and someone aske
         const saved = JSON.parse(await readFile(savePath, "utf8"));
         if (!saved) return;
         table = TaiwanMahjongTable.fromJSON(saved, findCharacter);
+        // A finished game restored from disk was recorded before the restart.
+        if (table.isOver) recordOnce(table, "game", () => null);
         // A resumed table never fires a model call by itself: it waits for an explicit retry.
         const seat = table.nextAISeat();
         if (seat !== null) table.setAIError(seat, "The server restarted mid-decision. Press retry to continue.");
