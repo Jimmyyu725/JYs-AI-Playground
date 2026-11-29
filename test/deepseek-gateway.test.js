@@ -162,6 +162,20 @@ test("tells the model not to nest the decision under the schema name", async () 
   });
 });
 
+test("leaves room for reasoning tokens, which DeepSeek counts against max_tokens", async () => {
+  await withStubbedFetch(() => streamResponse(DECISION_CHUNKS), async (calls) => {
+    await requestStructuredDecision({
+      gameId: "go",
+      modelConfig: { model: "deepseek-flash", reasoningEffort: "max" },
+      instructions: "Play Go.",
+      input: {},
+      schemaName: "go_decision",
+      schema: SCHEMA,
+    });
+    assert.ok(calls[0].body.max_tokens >= 32_768, `max_tokens ${calls[0].body.max_tokens} leaves no room to reason`);
+  });
+});
+
 test("fails loudly when the token ceiling truncates the decision", async () => {
   const truncated = [chunk({ content: '{"action":"fo', reasoning_content: null }, "length")];
   await withStubbedFetch(() => streamResponse(truncated), async () => {
