@@ -155,7 +155,8 @@ async function runAIChain() {
         const seat = seats[index];
         if (outcome.status === "fulfilled") {
           if (outcome.value?.talk) talk.push(outcome.value.talk);
-          if (outcome.value) channel.broadcast("ai_move", { seat, label: outcome.value.decision.label });
+          // The label can name a concealed-kong tile or the waits: only arena spectators get it.
+          if (outcome.value && current.mode === "arena") channel.broadcast("ai_move", { seat, label: outcome.value.decision.label });
         } else if (current.seatStillToAct(seat) && !current.aiError) {
           current.setAIError(seat, publicError(outcome.reason));
           channel.broadcast("ai_stream", { phase: "error", seat, message: current.aiError.message });

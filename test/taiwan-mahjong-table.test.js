@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AI_CHARACTERS, getCharacter } from "../src/platform/characters.js";
-import { applyAction as applyEngineAction, arrangeWall, getSeatsToAct } from "../src/games/taiwan-mahjong/engine.js";
+import { applyAction as applyEngineAction, arrangeWall, createSeededRng, getSeatsToAct } from "../src/games/taiwan-mahjong/engine.js";
 import { listNumberedActions } from "../src/games/taiwan-mahjong/ai-view.js";
 import { MAX_AUTOMATIC_RETRIES, TaiwanMahjongTable } from "../src/games/taiwan-mahjong/table.js";
 
@@ -92,6 +92,38 @@ test("the human's view of a claim window does not show which AI seats may claim"
     }
   }
   assert.ok(windows > 0, "some human discard opened a claim window");
+});
+
+test("the human's view does not carry AI action labels that name a concealed kong or the waits", async () => {
+  const wall = arrangeWall({
+    dealer: 0,
+    hands: [
+      ["EW", "SW", "WW", "NW", "RD", "GD", "WD", "EW", "SW", "WW", "NW", "RD", "GD", "WD", "1p", "5s"],
+      ["9p", "9p", "9p", "9p", "1m", "2m", "3m", "4m", "5m", "6m", "7m", "8m", "9m", "1s", "2s", "3s"],
+      [], [],
+    ],
+    front: ["8s", "5p"],
+    back: ["7p"],
+  }, createSeededRng(7));
+  const table = new TaiwanMahjongTable({ mode: "human-vs-ai", aiSeats: seats(3), wall });
+  const labels = [];
+  const decide = async ({ input }) => {
+    const pick = input.legalActions.find((action) => /concealed kong/.test(action.label))
+      ?? input.legalActions.find((action) => /^Pass/.test(action.label))
+      ?? input.legalActions.find((action) => /ready/.test(action.label))
+      ?? input.legalActions[0];
+    labels.push(pick.label);
+    return { output: { actionId: pick.id }, tableTalk: "" };
+  };
+  table.humanAction({ type: "discard", tile: "8s" });
+  for (let round = 0; round < 6 && table.aiSeatsToAct().length; round += 1) {
+    for (const seat of table.aiSeatsToAct()) await table.playAISeat(seat, decide);
+  }
+  assert.ok(labels.some((label) => /concealed kong of 9p/.test(label)) && labels.some((label) => /waiting on/.test(label)), "the scripted hand kongs and goes ready");
+  assert.equal(table.state.players[1].melds[0].type, "concealedKong");
+  const view = JSON.stringify(table.publicState());
+  assert.ok(!view.includes("concealed kong of"), "the kong tile stays hidden");
+  assert.ok(!view.includes("waiting on"), "the waits stay hidden");
 });
 
 test("malformed answers are retried with the error fed back, then the table pauses", async () => {
