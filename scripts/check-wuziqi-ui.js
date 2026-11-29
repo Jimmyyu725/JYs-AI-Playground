@@ -1,11 +1,11 @@
 // Browser smoke test for the Wuziqi room (no model calls): creates a human game over the API, then
 // checks the board, the seats, the setup scroll, and phone layout. Run against a live server:
-//   PLAYGROUND_URL=http://127.0.0.1:4173 npm run wuziqi:ui:check
+//   PLAYGROUND_URL=http://127.0.0.1:4203 npm run wuziqi:ui:check
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { resolveChromePath } from "./chrome-path.js";
 
-const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4203";
 const created = await fetch(`${baseURL}/api/wuziqi/game`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },

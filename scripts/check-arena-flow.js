@@ -1,4 +1,4 @@
-const baseURL = process.env.LUNA_HOLDEM_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.LUNA_HOLDEM_URL || "http://127.0.0.1:4201";
 
 let state = await fetch(`${baseURL}/api/game`, {
   method: "POST",

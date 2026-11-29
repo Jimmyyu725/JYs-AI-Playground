@@ -1,4 +1,4 @@
-const baseURL = process.env.LUNA_HOLDEM_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.LUNA_HOLDEM_URL || "http://127.0.0.1:4201";
 
 async function jsonRequest(path, options = {}) {
   const response = await fetch(`${baseURL}${path}`, {

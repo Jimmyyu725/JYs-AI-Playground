@@ -4,7 +4,7 @@ import { chromium } from "playwright-core";
 
 // Smoke check for the Landlord Room against a running server. The human seat bids first on
 // hand 1, so the check never waits on (or pays for) a model call.
-const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4173";
+const baseURL = process.env.PLAYGROUND_URL || "http://127.0.0.1:4204";
 const executablePath = [process.env.CHROME_PATH, "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((candidate) => candidate && existsSync(candidate));
 await mkdir("tmp/browser", { recursive: true });
