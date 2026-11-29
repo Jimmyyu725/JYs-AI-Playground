@@ -58,7 +58,7 @@ function requireGame() {
 
 function scheduleAITurn(version = gameVersion) {
   if (!game || activeAIVersions.has(version)) return;
-  setImmediate(() => runAIChain(version));
+  setImmediate(() => runAIChain(version).catch((error) => console.error(`Hold'em AI chain failed: ${String(error?.message || error)}`)));
 }
 
 function shouldRunAutomation(table) {
@@ -84,6 +84,7 @@ async function runAIChain(version) {
       if (table.isArenaMode && table.phase === "hand_over") {
         await arenaIntermission();
         if (game !== table || version !== gameVersion || table.arenaPaused || table.arenaFinished) break;
+        if (table.phase !== "hand_over") continue;
         table.startNewHand();
         broadcastState();
         continue;
@@ -257,6 +258,7 @@ export function register(app, ctx) {
   app.post("/api/next-hand", (_request, response, next) => {
     try {
       const table = requireGame();
+      if (table.isArenaMode) throw Object.assign(new Error("The arena deals its own hands"), { status: 409 });
       table.startNewHand();
       response.json(table.publicState());
       broadcastState();
