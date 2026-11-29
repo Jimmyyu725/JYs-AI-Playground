@@ -254,6 +254,26 @@ test("inflection helpers cover plural and verb forms", () => {
   const dance = inflectedForms("dance");
   assert.ok(dance.has("dancing") && dance.has("danced"));
   assert.ok(inflectedForms("cry").has("cried"));
+  assert.ok(inflectedForms("star").has("starred") && inflectedForms("rain").has("raining") && inflectedForms("rocket").has("rocketing"));
+});
+
+test("inflections follow English spelling, so unrelated words are neither leaks nor correct guesses", () => {
+  const star = { word: "star", zh: "星星" };
+  const car = { word: "car", zh: "汽车" };
+  const hat = { word: "hat", synonyms: ["cap"], zh: "帽子" };
+  for (const [prompt, word] of [
+    ["A child staring up at a glittering night sky", star],
+    ["she stared at the twinkling five-pointed shape", star],
+    ["A caring father buckles his toddler into a red sedan", car],
+    ["A grumpy man who hated the rain", hat],
+    ["superheroes in capes", hat],
+  ]) assert.equal(findPromptLeak(prompt, word), null, prompt);
+  for (const [guess, word] of [["stares", star], ["cares", car], ["hates", hat], ["capes", hat]]) {
+    assert.ok(!isCorrectGuess(guess, word), `${guess} should not match ${word.word}`);
+  }
+  assert.ok(findPromptLeak("a movie starring a dog", star));
+  assert.ok(findPromptLeak("two cars racing", car));
+  assert.ok(isCorrectGuess("hats", hat));
 });
 
 test("a leaking prompt costs an attempt; the third rejection voids the round", () => {
