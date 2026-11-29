@@ -205,7 +205,9 @@ function isVowel(char) {
 
 /** Plural forms of one lowercase token, including the token itself. */
 export function pluralForms(token) {
-  const forms = new Set([token, `${token}s`, `${token}es`]);
+  const forms = new Set([token, `${token}s`]);
+  // Only these endings take -es: "boxes", not "stares" for star or "capes" for cap.
+  if (/(?:s|x|z|ch|sh|o)$/.test(token)) forms.add(`${token}es`);
   const last = token.at(-1);
   const beforeLast = token.at(-2) ?? "";
   if (last === "y" && !isVowel(beforeLast)) forms.add(`${token.slice(0, -1)}ies`);
@@ -219,14 +221,20 @@ export function inflectedForms(token) {
   const forms = pluralForms(token);
   const last = token.at(-1);
   const beforeLast = token.at(-2) ?? "";
-  forms.add(`${token}ed`);
-  forms.add(`${token}ing`);
+  const doubles = token.length >= 3 && !isVowel(last) && isVowel(beforeLast) && !"wxy".includes(last);
+  // A one-syllable word ending consonant-vowel-consonant doubles its last letter (starred,
+  // capped); the bare forms would be other words (stared, caped, hated, caring).
+  const onlyDoubled = doubles && !isVowel(token.at(-3)) && token.match(/[aeiou]+/g).length === 1;
+  if (!onlyDoubled) {
+    forms.add(`${token}ed`);
+    forms.add(`${token}ing`);
+  }
   if (last === "e") {
     forms.add(`${token}d`);
     forms.add(`${token.slice(0, -1)}ing`);
   }
   if (last === "y" && !isVowel(beforeLast)) forms.add(`${token.slice(0, -1)}ied`);
-  if (token.length >= 3 && !isVowel(last) && isVowel(beforeLast) && !"wxy".includes(last)) {
+  if (doubles) {
     forms.add(`${token}${last}ed`);
     forms.add(`${token}${last}ing`);
   }
