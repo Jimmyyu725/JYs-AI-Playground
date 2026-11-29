@@ -8,15 +8,28 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import { applyAction, createDrawGuessGame, toSave } from "../src/games/draw-guess/engine.js";
+import { encodePng } from "../src/games/draw-guess/png-blur.js";
 import { registerGameDefaults } from "../src/platform/model-registry.js";
 import { ResultsStore } from "../src/platform/results-store.js";
 import * as room from "../src/rooms/draw-guess.js";
 
 process.env.OPENAI_DRAW_GUESS_API_KEY = "test-key";
 const realFetch = globalThis.fetch;
+const encoder = new TextEncoder();
+const picture = encodePng({ width: 64, height: 64, rgb: new Uint8Array(64 * 64 * 3).map((_, index) => (index % 7) * 40) });
+// A test sets this to answer decisions: (view, attempt) => { choice, text, tableTalk }.
+let answer = null;
+let attempts = 0;
 globalThis.fetch = async (url, init) => {
-  if (String(url).startsWith("http://127.0.0.1")) return realFetch(url, init);
-  throw new Error(`blocked ${url}`);
+  const href = String(url);
+  if (href.startsWith("http://127.0.0.1")) return realFetch(url, init);
+  if (href === "https://api.openai.com/v1/images/generations") return { ok: true, json: async () => ({ data: [{ b64_json: picture.toString("base64") }] }) };
+  if (href !== "https://api.openai.com/v1/responses" || !answer) throw new Error(`blocked ${href}`);
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  attempts += 1;
+  const output = answer(JSON.parse(JSON.parse(init.body).input), attempts);
+  const chunks = [encoder.encode(`data: ${JSON.stringify({ type: "response.output_text.delta", delta: JSON.stringify(output) })}\n\n`)];
+  return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { done: true }) }) } };
 };
 
 const luna = { model: "gpt-6-luna", reasoningEffort: "low" };
@@ -73,12 +86,48 @@ async function call(method, route, body) {
   return { status: response.status, body: await response.json() };
 }
 
+async function waitFor(predicate, timeoutMs = 10000) {
+  const started = Date.now();
+  for (;;) {
+    const { body } = await call("GET", "/state");
+    if (predicate(body)) return body;
+    if (Date.now() - started > timeoutMs) throw new Error(`timed out; phase ${body?.view?.phase}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+/** Opens a human-vs-AI table where the AI draws first, answering its model calls with `drawer`. */
+async function aiDrawsFirst(drawer) {
+  answer = drawer;
+  attempts = 0;
+  assert.equal((await call("POST", "/game", { mode: "human-vs-ai", aiCount: 1, firstDrawerSeat: 1 })).status, 201);
+}
+
+const choose = { choice: 1, text: null, tableTalk: null };
+const describe = { choice: 1, text: "A blorpish zingle beside a quaffy flimbor.", tableTalk: null };
+
 test("a finished game restored after a restart is not recorded on the ladder again", async () => {
   const { body: restored } = await call("GET", "/state");
   assert.equal(restored.view.phase, "game_over");
   assert.equal((await call("POST", "/review", { seat: 0 })).status, 502, "the review itself fails: the network is blocked");
   assert.equal((await call("POST", "/arena/pause")).status, 200);
   assert.equal(results.ladder("draw-guess").matchCount, 1);
+});
+
+test("the human guesser cannot fetch the sharp picture under another name", async () => {
+  await aiDrawsFirst((view) => (view.drawing?.secretWord ? describe : choose));
+  const guessing = await waitFor((state) => state.view.phase === "guessing");
+  const name = JSON.stringify(guessing.view).match(/\/api\/draw-guess\/image\/([a-z0-9-]+\.png)/)[1];
+  const original = fs.readFileSync(path.join(dataDir, "draw-guess", "images", name));
+  const blurred = await realFetch(`${base}/image/${name}`);
+  assert.equal(blurred.headers.get("cache-control"), "no-store");
+  assert.notDeepEqual(Buffer.from(await blurred.arrayBuffer()), original);
+  for (const alias of [`x%2F${name}`, `%2F${name}`, `..%2F${name}`]) {
+    const response = await realFetch(`${base}/image/${alias}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.notDeepEqual(bytes, original, `${alias} served the sharp original`);
+    assert.equal(response.status, 404);
+  }
 });
 
 const modules = {
