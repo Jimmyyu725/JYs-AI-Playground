@@ -315,9 +315,11 @@ export function register(app, ctx) {
       if (!reviewer || reviewer.isHuman) throw Object.assign(new Error("Choose an AI guest to review the hand"), { status: 400 });
       if (reviewing) throw Object.assign(new Error("A review is already being written"), { status: 409 });
       reviewing = true;
+      // The next hand may be dealt while the model writes, so keep the number of the hand under review.
+      const handNumber = table.handNumber;
       try {
         const review = await requestHandReview(table, reviewer);
-        response.json({ seat: reviewer.seat, playerName: reviewer.name, handNumber: table.handNumber, ...review });
+        response.json({ seat: reviewer.seat, playerName: reviewer.name, handNumber, ...review });
       } finally {
         reviewing = false;
       }

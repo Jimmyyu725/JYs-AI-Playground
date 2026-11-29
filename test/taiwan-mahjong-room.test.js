@@ -25,6 +25,21 @@ async function decide(request, callbacks = {}) {
   return { output: { actionId: 1 }, tableTalk: calls.length % 9 === 0 ? "Pour me another glass." : null, reasoningSummary };
 }
 
+// Hand reviews go through the real gateway: this stub answers them without leaving the machine,
+// and a test may hold them back until it resolves reviewGate.
+process.env.OPENAI_TAIWAN_MAHJONG_API_KEY = "test-key";
+const realFetch = globalThis.fetch;
+let reviewGate = null;
+globalThis.fetch = async (url, init) => {
+  const href = String(url);
+  if (href.startsWith("http://127.0.0.1")) return realFetch(url, init);
+  if (href !== "https://api.openai.com/v1/responses") throw new Error(`blocked ${href}`);
+  await reviewGate;
+  const event = { type: "response.output_text.delta", delta: JSON.stringify({ review: "About the hand that just finished." }) };
+  const chunks = [new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)];
+  return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { done: true }) }) } };
+};
+
 registerGameDefaults(room.id, room.defaults);
 const app = express();
 app.use(express.json());
@@ -159,4 +174,20 @@ test("arena spectators still read the reasoning live", async () => {
     await call("POST", "/arena/pause");
     await stream.stop();
   }
+});
+
+test("a review is labelled with the hand it reviews, even if the next hand is dealt meanwhile", async () => {
+  assert.equal((await call("POST", "/game", { mode: "arena", length: "short", aiPlayers: [luna, luna, luna, luna] })).status, 201);
+  await waitFor((state) => state.phase === "handOver" && state.handNumber === 1);
+  assert.equal((await call("POST", "/arena/pause")).status, 200);
+  let release;
+  reviewGate = new Promise((resolve) => { release = resolve; });
+  const review = call("POST", "/review", { seat: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal((await call("POST", "/next-hand")).body.handNumber, 2);
+  release();
+  const { status, body } = await review;
+  assert.equal(status, 200);
+  assert.equal(body.review, "About the hand that just finished.");
+  assert.equal(body.handNumber, 1);
 });

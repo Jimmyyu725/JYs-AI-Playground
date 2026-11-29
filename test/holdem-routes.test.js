@@ -10,20 +10,31 @@ process.env.OPENAI_HOLDEM_API_KEY = "test-key";
 const realFetch = globalThis.fetch;
 const encoder = new TextEncoder();
 
+function streamed(events) {
+  const chunks = events.map((event) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+  return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { done: true }) }) } };
+}
+
+// A test may hold hand reviews back until it resolves this.
+let reviewGate = null;
+
 /** Checks when it can, folds otherwise, and "reasons" out loud about its own hole cards. */
 globalThis.fetch = async (url, init) => {
   const href = String(url);
   if (href.startsWith("http://127.0.0.1")) return realFetch(url, init);
   if (href !== "https://api.openai.com/v1/responses") throw new Error(`blocked ${href}`);
   await new Promise((resolve) => setTimeout(resolve, 1));
-  const snapshot = JSON.parse(JSON.parse(init.body).input);
+  const request = JSON.parse(init.body);
+  if (request.text.format.name === "holdem_hand_review") {
+    await reviewGate;
+    return streamed([{ type: "response.output_text.delta", delta: JSON.stringify({ review: "About the hand that just finished." }) }]);
+  }
+  const snapshot = JSON.parse(request.input);
   const action = snapshot.legal.actions.includes("check") ? "check" : "fold";
-  const events = [
+  return streamed([
     { type: "response.reasoning_summary_text.delta", delta: `I hold ${snapshot.actor.holeCards.join(" ")}.` },
     { type: "response.output_text.delta", delta: JSON.stringify({ action, target_total: null, explanation: `I ${action}.`, tableTalk: null }) },
-  ];
-  const chunks = events.map((event) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-  return { ok: true, body: { getReader: () => ({ read: async () => (chunks.length ? { value: chunks.shift(), done: false } : { done: true }) }) } };
+  ]);
 };
 
 registerGameDefaults(room.id, room.defaults);
@@ -120,4 +131,20 @@ test("arena spectators still read the reasoning live", async () => {
   } finally {
     await stream.stop();
   }
+});
+
+test("a review is labelled with the hand it reviews, even if the next hand is dealt meanwhile", async () => {
+  assert.equal((await call("POST", "/game", { gameMode: "human", opponentCount: 2 })).status, 201);
+  assert.equal((await call("POST", "/action", { action: "fold" })).status, 200);
+  await waitFor((state) => state.phase === "hand_over" && state.handNumber === 1);
+  let release;
+  reviewGate = new Promise((resolve) => { release = resolve; });
+  const review = call("POST", "/review", { seat: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal((await call("POST", "/next-hand")).body.handNumber, 2);
+  release();
+  const { status, body } = await review;
+  assert.equal(status, 200);
+  assert.equal(body.review, "About the hand that just finished.");
+  assert.equal(body.handNumber, 1);
 });
