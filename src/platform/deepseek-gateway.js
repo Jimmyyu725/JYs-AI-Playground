@@ -95,7 +95,7 @@ export async function requestDeepSeekStructuredDecision({
   input,
   schemaName,
   schema,
-  maxOutputTokens = 4096,
+  maxOutputTokens = 65_536,
 }, callbacks = {}) {
   const { envName, value: apiKey } = apiKeyFor("deepseek", gameId);
   if (!apiKey) throw new AIDecisionError(`${envName} is not configured`, "missing_api_key");
